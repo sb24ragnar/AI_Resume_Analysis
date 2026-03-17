@@ -1,0 +1,14 @@
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+class Settings:
+    APP_NAME: str = os.getenv("APP_NAME", "Graduate Job Match AI API")
+    APP_VERSION: str = os.getenv("APP_VERSION", "0.1.0")
+    API_V1_STR: str = os.getenv("API_V1_STR", "/api/v1")
+    DEBUG: bool = os.getenv("DEBUG", "true").lower() == "true"
+
+
+settings = Settings()
