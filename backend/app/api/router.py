@@ -1,6 +1,7 @@
 from fastapi import APIRouter
-from app.api.routes import health, root
+from app.api.routes import db_health, health, root
 
 api_router = APIRouter()
 api_router.include_router(root.router, tags=["Root"])
 api_router.include_router(health.router, tags=["Health"])
+api_router.include_router(db_health.router, tags=["Database"])
