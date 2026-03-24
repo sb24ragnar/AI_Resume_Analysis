@@ -1,5 +1,7 @@
 from uuid import UUID
-
+from fastapi import Query
+from app.schemas.retrieval import RetrievalResult
+from app.services.retrieval_service import search_document_chunks
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
@@ -227,3 +229,24 @@ def get_embedding_status(document_id: UUID, db: Session = Depends(get_db)):
         "total_chunks": total_chunks,
         "embedded_chunks": embedded_chunks,
     }
+
+@router.get("/{document_id}/search", response_model=list[RetrievalResult])
+def search_document(
+    document_id: UUID,
+    query_text: str = Query(..., min_length=2),
+    top_k: int = Query(5, ge=1, le=10),
+    db: Session = Depends(get_db),
+):
+    document = db.get(Document, document_id)
+
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+    results = search_document_chunks(
+        db=db,
+        document_id=document_id,
+        query_text=query_text,
+        top_k=top_k,
+    )
+
+    return results
