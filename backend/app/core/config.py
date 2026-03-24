@@ -13,6 +13,11 @@ class Settings:
         "DATABASE_URL",
         "postgresql://postgres:postgres@localhost:5432/jobmatch",
     )
+    OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+    EMBEDDING_MODEL: str = os.getenv(
+        "EMBEDDING_MODEL",
+        "text-embedding-3-small",
+    )
 
 
 settings = Settings()
