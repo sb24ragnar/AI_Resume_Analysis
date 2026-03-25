@@ -3,7 +3,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.analysis import AnalysisRequest, AnalysisResponse
+from app.schemas.cv_suggestions import CVSuggestionsRequest, CVSuggestionsResponse
 from app.schemas.interview import InterviewPrepRequest, InterviewPrepResponse
+from app.services.cv_suggestion_service import generate_cv_suggestions
 from app.services.interview_service import generate_interview_prep
 from app.services.scoring_service import analyze_cv_against_jd
 
@@ -36,6 +38,25 @@ def interview_prep(payload: InterviewPrepRequest, db: Session = Depends(get_db))
             "cv_document_id": payload.cv_document_id,
             "jd_document_id": payload.jd_document_id,
             "questions": result["questions"],
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/cv-suggestions", response_model=CVSuggestionsResponse)
+def cv_suggestions(payload: CVSuggestionsRequest, db: Session = Depends(get_db)):
+    try:
+        result = generate_cv_suggestions(
+            db=db,
+            cv_document_id=payload.cv_document_id,
+            jd_document_id=payload.jd_document_id,
+        )
+        return {
+            "cv_document_id": payload.cv_document_id,
+            "jd_document_id": payload.jd_document_id,
+            "summary_suggestion": result["summary_suggestion"],
+            "missing_skills": result["missing_skills"],
+            "bullet_suggestions": result["bullet_suggestions"],
         }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
