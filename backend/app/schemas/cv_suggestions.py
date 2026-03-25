@@ -1,11 +1,18 @@
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 class CVSuggestionsRequest(BaseModel):
     cv_document_id: UUID
     jd_document_id: UUID
+
+    @field_validator("cv_document_id", "jd_document_id", mode="before")
+    @classmethod
+    def strip_uuid_strings(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
 
 
 class BulletSuggestion(BaseModel):
