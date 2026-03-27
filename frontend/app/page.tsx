@@ -2,9 +2,13 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import {
+  chunkDocument,
+  embedDocument,
   generateCVSuggestions,
   generateInterviewPrep,
   scoreCVAgainstJD,
+  uploadCV,
+  uploadJDText,
 } from "./lib/api";
 
 type MatchItem = {
@@ -108,14 +112,19 @@ function MatchBadge({ status }: { status: string }) {
 }
 
 export default function Home() {
+  const [cvFile, setCvFile] = useState<File | null>(null);
+  const [jdText, setJdText] = useState("");
+
   const [cvDocumentId, setCvDocumentId] = useState("");
   const [jdDocumentId, setJdDocumentId] = useState("");
 
+  const [loadingPrepare, setLoadingPrepare] = useState(false);
   const [loadingScore, setLoadingScore] = useState(false);
   const [loadingInterview, setLoadingInterview] = useState(false);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
 
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
 
   const [scoreResult, setScoreResult] = useState<AnalysisResponse | null>(null);
@@ -128,12 +137,60 @@ export default function Home() {
     return !!scoreResult || !!interviewResult || !!suggestionsResult;
   }, [scoreResult, interviewResult, suggestionsResult]);
 
-  async function handleAnalyze(event: FormEvent<HTMLFormElement>) {
+  const canRunAnalysis = !!cvDocumentId && !!jdDocumentId;
+
+  async function handlePrepareDocuments(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setLoadingScore(true);
+    setLoadingPrepare(true);
     setError("");
+    setSuccessMessage("");
+    setScoreResult(null);
+    setInterviewResult(null);
+    setSuggestionsResult(null);
 
     try {
+      if (!cvFile) {
+        throw new Error("Please select a CV file.");
+      }
+
+      if (!jdText.trim()) {
+        throw new Error("Please paste a job description.");
+      }
+
+      const uploadedCV = await uploadCV(cvFile);
+      const uploadedJD = await uploadJDText(jdText.trim());
+
+      const newCvId = uploadedCV.id;
+      const newJdId = uploadedJD.id;
+
+      setCvDocumentId(newCvId);
+      setJdDocumentId(newJdId);
+
+      await chunkDocument(newCvId);
+      await embedDocument(newCvId);
+
+      setSuccessMessage(
+        "Documents prepared successfully. CV uploaded, JD saved, CV chunked and embedded."
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to prepare documents.";
+      setError(message);
+    } finally {
+      setLoadingPrepare(false);
+    }
+  }
+
+  async function handleAnalyze() {
+    setLoadingScore(true);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      if (!canRunAnalysis) {
+        throw new Error("Prepare documents first or provide valid document IDs.");
+      }
+
       const data = await scoreCVAgainstJD(cvDocumentId.trim(), jdDocumentId.trim());
       setScoreResult(data);
       setActiveTab("overview");
@@ -149,8 +206,13 @@ export default function Home() {
   async function handleInterviewPrep() {
     setLoadingInterview(true);
     setError("");
+    setSuccessMessage("");
 
     try {
+      if (!canRunAnalysis) {
+        throw new Error("Prepare documents first or provide valid document IDs.");
+      }
+
       const data = await generateInterviewPrep(
         cvDocumentId.trim(),
         jdDocumentId.trim()
@@ -169,8 +231,13 @@ export default function Home() {
   async function handleCVSuggestions() {
     setLoadingSuggestions(true);
     setError("");
+    setSuccessMessage("");
 
     try {
+      if (!canRunAnalysis) {
+        throw new Error("Prepare documents first or provide valid document IDs.");
+      }
+
       const data = await generateCVSuggestions(
         cvDocumentId.trim(),
         jdDocumentId.trim()
@@ -198,83 +265,60 @@ export default function Home() {
               Graduate Job Match AI
             </h1>
             <p className="mt-3 max-w-3xl text-slate-300">
-              Compare a CV against a job description, identify evidence-backed
-              matches, generate interview preparation, and improve CV content.
+              Upload a CV, paste a job description, prepare documents, and run
+              end-to-end analysis from one dashboard.
             </p>
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-sm text-slate-300">
             <p>
               <span className="font-semibold text-white">Current stage:</span>{" "}
-              Part 7.3 — Dashboard polish
+              Part 8.1 — End-to-end integration
             </p>
           </div>
         </header>
 
         <section className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-lg">
-            <h2 className="text-2xl font-semibold">Run Analysis</h2>
+            <h2 className="text-2xl font-semibold">Prepare Documents</h2>
             <p className="mt-2 text-sm text-slate-400">
-              Paste your real CV and JD document IDs from the backend to test the
-              full workflow.
+              Upload a CV and paste a job description. The app will store both,
+              then chunk and embed the CV automatically.
             </p>
 
-            <form onSubmit={handleAnalyze} className="mt-6 space-y-4">
+            <form onSubmit={handlePrepareDocuments} className="mt-6 space-y-4">
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-300">
-                  CV Document ID
+                  CV File
                 </label>
                 <input
-                  type="text"
-                  value={cvDocumentId}
-                  onChange={(e) => setCvDocumentId(e.target.value)}
-                  placeholder="Enter CV document ID"
-                  className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none transition focus:border-slate-500"
-                  required
+                  type="file"
+                  accept=".pdf,.docx,.txt"
+                  onChange={(e) => setCvFile(e.target.files?.[0] ?? null)}
+                  className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none transition file:mr-4 file:rounded-xl file:border-0 file:bg-white file:px-4 file:py-2 file:font-medium file:text-slate-950"
                 />
               </div>
 
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-300">
-                  JD Document ID
+                  Job Description
                 </label>
-                <input
-                  type="text"
-                  value={jdDocumentId}
-                  onChange={(e) => setJdDocumentId(e.target.value)}
-                  placeholder="Enter JD document ID"
+                <textarea
+                  value={jdText}
+                  onChange={(e) => setJdText(e.target.value)}
+                  placeholder="Paste the job description here"
+                  rows={8}
                   className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none transition focus:border-slate-500"
-                  required
                 />
               </div>
 
-              <div className="flex flex-wrap gap-3 pt-2">
-                <button
-                  type="submit"
-                  disabled={loadingScore}
-                  className="rounded-2xl bg-white px-5 py-3 font-semibold text-slate-950 transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {loadingScore ? "Analyzing..." : "Analyze Match"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleInterviewPrep}
-                  disabled={loadingInterview}
-                  className="rounded-2xl border border-slate-700 bg-slate-950 px-5 py-3 font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {loadingInterview ? "Generating..." : "Interview Prep"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCVSuggestions}
-                  disabled={loadingSuggestions}
-                  className="rounded-2xl border border-slate-700 bg-slate-950 px-5 py-3 font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {loadingSuggestions ? "Generating..." : "CV Suggestions"}
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={loadingPrepare}
+                className="rounded-2xl bg-white px-5 py-3 font-semibold text-slate-950 transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {loadingPrepare ? "Preparing..." : "Prepare Documents"}
+              </button>
             </form>
 
             {error && (
@@ -282,19 +326,59 @@ export default function Home() {
                 {error}
               </div>
             )}
+
+            {successMessage && (
+              <div className="mt-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300">
+                {successMessage}
+              </div>
+            )}
           </div>
 
           <div className="rounded-3xl border border-slate-800 bg-gradient-to-br from-slate-900 to-slate-950 p-6">
-            <h2 className="text-2xl font-semibold">How to use</h2>
-            <ol className="mt-4 space-y-3 text-sm leading-6 text-slate-300">
-              <li>1. Upload CV and JD through the backend flow.</li>
-              <li>2. Chunk and embed the uploaded documents.</li>
-              <li>3. Paste the real document IDs here.</li>
-              <li>4. Run analysis, interview prep, and CV suggestions.</li>
-            </ol>
+            <h2 className="text-2xl font-semibold">Prepared IDs</h2>
+            <div className="mt-5 space-y-4 text-sm">
+              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                <p className="text-slate-400">CV Document ID</p>
+                <p className="mt-2 break-all text-slate-200">
+                  {cvDocumentId || "Not generated yet"}
+                </p>
+              </div>
 
-            <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">
-              Tip: the app now trims extra spaces around IDs before sending them.
+              <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                <p className="text-slate-400">JD Document ID</p>
+                <p className="mt-2 break-all text-slate-200">
+                  {jdDocumentId || "Not generated yet"}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={handleAnalyze}
+                disabled={loadingScore || !canRunAnalysis}
+                className="rounded-2xl border border-slate-700 bg-slate-950 px-5 py-3 font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {loadingScore ? "Analyzing..." : "Analyze Match"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleInterviewPrep}
+                disabled={loadingInterview || !canRunAnalysis}
+                className="rounded-2xl border border-slate-700 bg-slate-950 px-5 py-3 font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {loadingInterview ? "Generating..." : "Interview Prep"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCVSuggestions}
+                disabled={loadingSuggestions || !canRunAnalysis}
+                className="rounded-2xl border border-slate-700 bg-slate-950 px-5 py-3 font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {loadingSuggestions ? "Generating..." : "CV Suggestions"}
+              </button>
             </div>
           </div>
         </section>
@@ -319,10 +403,9 @@ export default function Home() {
 
         {!hasAnyResults && (
           <section className="mt-8 rounded-3xl border border-dashed border-slate-800 bg-slate-900/60 p-10 text-center">
-            <h3 className="text-2xl font-semibold">No results yet</h3>
+            <h3 className="text-2xl font-semibold">No analysis results yet</h3>
             <p className="mt-3 text-slate-400">
-              Run an analysis or generate interview prep/CV suggestions to see
-              the dashboard fill with results.
+              Prepare the documents first, then run one of the analysis actions.
             </p>
           </section>
         )}
@@ -337,16 +420,8 @@ export default function Home() {
             </div>
 
             <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6">
-              <div className="mb-5 flex items-center justify-between">
-                <div>
-                  <h2 className="text-2xl font-semibold">Requirement Matches</h2>
-                  <p className="mt-1 text-sm text-slate-400">
-                    Evidence-backed comparison of JD requirements against CV content.
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
+              <h2 className="text-2xl font-semibold">Requirement Matches</h2>
+              <div className="mt-6 space-y-4">
                 {scoreResult.matches.map((match, index) => (
                   <div
                     key={`${match.requirement_text}-${index}`}
@@ -357,7 +432,6 @@ export default function Home() {
                         <p className="font-semibold text-white">
                           {match.requirement_text}
                         </p>
-
                         {match.section_name && (
                           <p className="mt-2 text-sm text-slate-400">
                             Matched section: {match.section_name}
@@ -393,10 +467,6 @@ export default function Home() {
         {activeTab === "interview" && interviewResult && (
           <section className="mt-8 rounded-3xl border border-slate-800 bg-slate-900 p-6">
             <h2 className="text-2xl font-semibold">Interview Prep</h2>
-            <p className="mt-2 text-sm text-slate-400">
-              Role-specific and behavioral questions generated from the CV and JD.
-            </p>
-
             <div className="mt-6 space-y-4">
               {interviewResult.questions.map((item, index) => (
                 <div
@@ -442,7 +512,6 @@ export default function Home() {
 
             <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6">
               <h2 className="text-2xl font-semibold">Missing Skills / Gaps</h2>
-
               <div className="mt-4 flex flex-wrap gap-3">
                 {suggestionsResult.missing_skills.length > 0 ? (
                   suggestionsResult.missing_skills.map((skill, index) => (
@@ -461,7 +530,6 @@ export default function Home() {
 
             <div className="rounded-3xl border border-slate-800 bg-slate-900 p-6">
               <h2 className="text-2xl font-semibold">Bullet Suggestions</h2>
-
               <div className="mt-6 space-y-4">
                 {suggestionsResult.bullet_suggestions.map((item, index) => (
                   <div

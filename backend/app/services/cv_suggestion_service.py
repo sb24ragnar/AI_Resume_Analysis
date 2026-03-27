@@ -71,9 +71,16 @@ JOB DESCRIPTION:
     )
 
     output_text = response.output_text.strip()
+    start = output_text.find("{")
+    end = output_text.rfind("}")
+
+    if start == -1 or end == -1:
+        raise ValueError("Model did not return valid JSON for CV suggestions.")
+
+    json_text = output_text[start:end+1]
 
     try:
-        parsed = json.loads(output_text)
+        parsed = json.loads(json_text)
     except json.JSONDecodeError:
         raise ValueError("Model did not return valid JSON for CV suggestions.")
 

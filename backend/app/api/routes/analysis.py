@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from openai import APIError, AuthenticationError, RateLimitError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -41,6 +42,12 @@ def interview_prep(payload: InterviewPrepRequest, db: Session = Depends(get_db))
         }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except AuthenticationError:
+        raise HTTPException(status_code=500, detail="Invalid OpenAI API key.")
+    except RateLimitError:
+        raise HTTPException(status_code=429, detail="OpenAI rate limit reached.")
+    except APIError:
+        raise HTTPException(status_code=502, detail="OpenAI service error.")
 
 
 @router.post("/cv-suggestions", response_model=CVSuggestionsResponse)
@@ -60,3 +67,9 @@ def cv_suggestions(payload: CVSuggestionsRequest, db: Session = Depends(get_db))
         }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except AuthenticationError:
+        raise HTTPException(status_code=500, detail="Invalid OpenAI API key.")
+    except RateLimitError:
+        raise HTTPException(status_code=429, detail="OpenAI rate limit reached.")
+    except APIError:
+        raise HTTPException(status_code=502, detail="OpenAI service error.")
