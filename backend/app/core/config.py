@@ -18,6 +18,7 @@ class Settings:
         "EMBEDDING_MODEL",
         "text-embedding-3-small",
     )
+    FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3000")
 
 
 settings = Settings()
